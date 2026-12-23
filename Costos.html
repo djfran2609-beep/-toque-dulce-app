@@ -312,12 +312,19 @@
     const postresCorregidos=new Set(['tiramisu','matilda']);
     let reparado=false;
     Object.values(datos.cierres||{}).forEach(cierre=>{
-      if(String(cierre?.startDate||'')!=='2026-08-19'||!cierre?.costosUnitarios)return;
+      if(!cierre?.costosUnitarios)return;
       Object.keys(cierre.costosUnitarios).forEach(pid=>{
-        const nombre=cierre.nombres?.[pid]||productoGestion(pid)?.name||'';
-        if(!postresCorregidos.has(claveNombre(nombre)))return;
-        const valor=cierre.costosUnitarios[pid],soloEmpaque=Number.isFinite(Number(valor))&&Number(valor)>0&&Number(valor)<=1000;
-        if((!recetaCompleta(recetaPorNombre(nombre))||soloEmpaque)&&valor!==null){
+        const producto=productoGestion(pid),nombreHistorico=cierre.nombres?.[pid]||'',nombreActual=producto?.name||'';
+        const receta=datos.recetas.find(r=>r.id===pid)||recetaPorNombre(nombreActual)||recetaPorNombre(nombreHistorico);
+        const costoActual=costoRecetaParaGanancias(receta),valor=cierre.costosUnitarios[pid];
+        const invalido=valor===null||!Number.isFinite(Number(valor));
+        const soloEmpaque=Number.isFinite(Number(valor))&&Number(valor)>0&&Number(valor)<=1000;
+        const invalidoAntiguo=String(cierre.startDate||'')==='2026-08-19'&&postresCorregidos.has(claveNombre(nombreHistorico||nombreActual))&&soloEmpaque;
+        if(!invalido&&!invalidoAntiguo)return;
+        if(costoActual!==null){
+          cierre.costosUnitarios[pid]=costoActual;
+          reparado=true;
+        }else if(invalidoAntiguo&&valor!==null){
           cierre.costosUnitarios[pid]=null;
           reparado=true;
         }
@@ -669,9 +676,13 @@
   function costoDelCierre(cierre,pid,nombre){
     const guardados=cierre?.costosUnitarios;
     if(guardados&&Object.prototype.hasOwnProperty.call(guardados,pid)){
-      const valor=guardados[pid];return valor===null||!Number.isFinite(Number(valor))?null:Number(valor);
+      const valor=guardados[pid];
+      if(valor!==null&&Number.isFinite(Number(valor)))return Number(valor);
+      const producto=productoGestion(pid),receta=datos.recetas.find(r=>r.id===pid)||recetaPorNombre(producto?.name||'')||recetaPorNombre(nombre);
+      return costoRecetaParaGanancias(receta);
     }
-    const receta=recetaPorNombre(nombre);return costoRecetaParaGanancias(receta);
+    const producto=productoGestion(pid),receta=datos.recetas.find(r=>r.id===pid)||recetaPorNombre(producto?.name||'')||recetaPorNombre(nombre);
+    return costoRecetaParaGanancias(receta);
   }
   function cierreConCostosCongelados(cierre){return !!(cierre?.costosUnitarios&&typeof cierre.costosUnitarios==='object'&&!Array.isArray(cierre.costosUnitarios));}
 
@@ -808,8 +819,9 @@
     $('semanaUnidades').textContent=formato(semanaUnidades);
     $('semanaTop').textContent=topSemana?topSemana.nombre:'—';
     $('semanaTopCantidad').textContent=topSemana?`${formato(topSemana.unidades)} vendidos`:'Sin ventas';
+    const nombresFaltantesSemana=ventasSemana.filter(v=>!v.completa).map(v=>v.nombre);
     $('alertaSemana').className=cierreSemana&&semanaCompleta?'estado-ok':'estado-aviso';
-    $('alertaSemana').innerHTML=!semanaSeleccionada?'No hay una semana seleccionada.':!semanaCompleta?'⚠️ Faltan costos de recetas para calcular la ganancia completa.':cierreSemana?'✓ Semana finalizada: ventas y costos históricos guardados.':'Semana en curso: los pedidos ya aparecen; el público se completa al finalizar.';
+    $('alertaSemana').innerHTML=!semanaSeleccionada?'No hay una semana seleccionada.':!semanaCompleta?`⚠️ Falta el costo histórico de: <strong>${nombresFaltantesSemana.map(escapar).join(', ')}</strong>.`:cierreSemana?'✓ Semana finalizada: ventas y costos históricos guardados.':'Semana en curso: los pedidos ya aparecen; el público se completa al finalizar.';
     $('totalUnidades').textContent=formato(totalUnidades);$('gananciaBrutaMes').textContent=dinero(brutaTotal);$('totalEgresos').textContent=dinero(egresosTotal);$('gananciaNetaMes').textContent=dinero(netaTotal);$('cajaNeta').classList.toggle('negativo',netaTotal<0);
     $('avisoRecetas').innerHTML=(faltantes.length?`<div class="estado-aviso">Falta el costo histórico de: <strong>${faltantes.map(v=>escapar(v.nombre)).join(', ')}</strong>. Hasta entonces el resultado mensual es incompleto.</div>`:`<div class="estado-ok">Todos los postres vendidos o entregados sin venta tienen su costo histórico guardado.</div>`)+(cierresAntiguos.length?'<div class="estado-aviso" style="margin-top:10px">Hay cierres anteriores sin costos congelados. Seleccionalos y tocá <strong>Actualizar cierre</strong>.</div>':'');
     const etiquetaSemana=semanaSeleccionada?`<div class="estado-ok" style="margin-bottom:10px">Mostrando: <strong>${escapar(semanaSeleccionada.label||semanaSeleccionada.startDate||'Semana')}</strong></div>`:'';
