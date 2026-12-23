@@ -199,7 +199,7 @@
   function claveNombre(texto){return String(texto||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();}
   function postreExcluidoDeGanancias(nombre){
     const clave=claveNombre(nombre);
-    return clave==='ensalada de fruta'||clave==='ensalada fruta';
+    return clave.includes('ensalada')&&clave.includes('frut');
   }
   function migrarCremasPreparadasGestion(valor){
     const next=valor&&typeof valor==='object'?JSON.parse(JSON.stringify(valor)):valor;
