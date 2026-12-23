@@ -197,6 +197,10 @@
 
   function mesActual(){const hoy=new Date();return `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}`;}
   function claveNombre(texto){return String(texto||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();}
+  function postreExcluidoDeGanancias(nombre){
+    const clave=claveNombre(nombre);
+    return clave==='ensalada de fruta'||clave==='ensalada fruta';
+  }
   function migrarCremasPreparadasGestion(valor){
     const next=valor&&typeof valor==='object'?JSON.parse(JSON.stringify(valor)):valor;
     if(!next||!Array.isArray(next.ingredients)||!Array.isArray(next.products))return next;
@@ -419,7 +423,7 @@
 
   gestion.products.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'es',{sensitivity:'base'}));
   datos.ingredientes=gestion.ingredients.map(ingredienteCostosDesdeGestion).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es',{sensitivity:'base'}));
-  datos.recetas=gestion.products.filter(p=>Array.isArray(p.recipe)&&p.recipe.length).map(p=>({
+  datos.recetas=gestion.products.filter(p=>!postreExcluidoDeGanancias(p.name)&&Array.isArray(p.recipe)&&p.recipe.length).map(p=>({
     id:p.id,
     nombre:p.name,
     precioNegocio:numero(p.businessPrice??gestion.settings?.businessPrice),
@@ -693,16 +697,19 @@
     const faltantes=new Set(),costosCongelados=cierreConCostosCongelados(cierre);
     (semana.orders||[]).forEach(o=>(o.items||[]).forEach(i=>{
       const producto=productoGestion(i.productId),nombre=cierre.nombres?.[i.productId]||producto?.name||'Postre',cantidad=numero(i.qty),costo=costoDelCierre(cierre,i.productId,nombre),precio=numero(i.unitPrice??precioGestion(producto,'business'));
+      if(postreExcluidoDeGanancias(nombre))return;
       unidadesNegocio+=cantidad;
       if(costo!==null)gananciaNegocio+=cantidad*(precio-costo);else if(cantidad>0)faltantes.add(nombre);
     }));
     Object.entries(cierre.ventasPublico||{}).forEach(([pid,valor])=>{
       const producto=productoGestion(pid),nombre=cierre.nombres?.[pid]||producto?.name||'Postre',cantidad=numero(valor),costo=costoDelCierre(cierre,pid,nombre),precio=numero(cierre.preciosPublico?.[pid]??precioGestion(producto,'public'));
+      if(postreExcluidoDeGanancias(nombre))return;
       unidadesPublico+=cantidad;
       if(costo!==null)gananciaPublico+=cantidad*(precio-costo);else if(cantidad>0)faltantes.add(nombre);
     });
     Object.entries(cierre.salidasSinVenta||{}).forEach(([pid,valor])=>{
       const producto=productoGestion(pid),nombre=cierre.nombres?.[pid]||producto?.name||'Postre',cantidad=numero(valor),costo=costoDelCierre(cierre,pid,nombre);
+      if(postreExcluidoDeGanancias(nombre))return;
       unidadesSinVenta+=cantidad;
       if(costo!==null)costoSinVenta+=cantidad*costo;else if(cantidad>0)faltantes.add(nombre);
     });
@@ -713,6 +720,7 @@
   function ventasCalculadasDelMes(mes){
     const mapa={};
     const sumar=(nombre,canal,cantidad,ingreso,costoUnitarioHistorico)=>{
+      if(postreExcluidoDeGanancias(nombre))return;
       const clave=claveNombre(nombre);if(!clave||cantidad<=0)return;
       if(!mapa[clave])mapa[clave]={nombre,negocio:0,publico:0,sinVenta:0,ingresoNegocio:0,ingresoPublico:0,costoProduccion:0,unidadesSinCosto:0};
       mapa[clave][canal]+=cantidad;mapa[clave][canal==='negocio'?'ingresoNegocio':'ingresoPublico']+=ingreso;
@@ -737,6 +745,7 @@
   function ventasCalculadasDeSemana(semana){
     const mapa={};
     const sumar=(nombre,canal,cantidad,ingreso,costoUnitarioHistorico)=>{
+      if(postreExcluidoDeGanancias(nombre))return;
       const clave=claveNombre(nombre);if(!clave||cantidad<=0)return;
       if(!mapa[clave])mapa[clave]={nombre,negocio:0,publico:0,sinVenta:0,ingresoNegocio:0,ingresoPublico:0,costoProduccion:0,unidadesSinCosto:0};
       mapa[clave][canal]+=cantidad;mapa[clave][canal==='negocio'?'ingresoNegocio':'ingresoPublico']+=ingreso;
@@ -835,6 +844,7 @@
   function ventasParaTopDeSemana(semana){
     const mapa={};
     const sumar=(pid,nombre,canal,cantidad)=>{
+      if(postreExcluidoDeGanancias(nombre))return;
       cantidad=numero(cantidad);if(cantidad<=0)return;
       const clave=pid||claveNombre(nombre);if(!clave)return;
       if(!mapa[clave])mapa[clave]={pid,nombre:nombre||'Postre',negocio:0,publico:0};
